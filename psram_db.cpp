@@ -1,5 +1,4 @@
 #include "psram_db.h"
-#include <esp_psram.h>
 
 PSRAMDatabase db;
 
@@ -8,8 +7,8 @@ static const uint8_t TILE_OUI[]   = {0xDC, 0x0D, 0x30};
 static const uint8_t SAMSUNG_OUI[] = {0x58, 0xE6, 0x89};
 
 bool PSRAMDatabase::begin() {
-  if (!esp_psram_is_initialized()) {
-    Serial.println("[PSRAM] ERR: PSRAM not initialized!");
+  if (!psramFound()) {
+    Serial.println("[PSRAM] ERR: PSRAM not found!");
     _healthy = false;
     return false;
   }

@@ -15,17 +15,15 @@
 #define MAX_VENDOR_LEN        32
 #define TRACKING_RING_SIZE    131072
 
-// Screen - built-in on WROVER-KIT / configurable
-// Support: ILI9341 SPI TFT or I2C 16x2 LCD
+// Screen config
 #define SCREEN_TYPE_TFT       0
 #define SCREEN_TYPE_LCD       1
 
 #ifndef SCREEN_TYPE
-#define SCREEN_TYPE           SCREEN_TYPE_TFT
+#define SCREEN_TYPE           SCREEN_TYPE_LCD
 #endif
 
 #if SCREEN_TYPE == SCREEN_TYPE_TFT
-// ILI9341 SPI (WROVER-KIT V4.1 default)
 #define TFT_CS               5
 #define TFT_DC               19
 #define TFT_RST              18
@@ -36,7 +34,6 @@
 #define TFT_WIDTH            320
 #define TFT_HEIGHT           240
 #else
-// I2C 16x2 LCD fallback
 #define LCD_SDA              21
 #define LCD_SCL              22
 #define LCD_ADDR             0x27
@@ -72,4 +69,3 @@
 // General purpose pins
 #define LED_STATUS           2
 #define BUTTON_RETALIATE     27
-#define BUZZER_PIN           32
