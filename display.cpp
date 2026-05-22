@@ -25,33 +25,38 @@ static const uint8_t C_RADAR[8] = {
   0b00000, 0b01110, 0b10001, 0b00101,
   0b01001, 0b10001, 0b01110, 0b00000
 };
-static const uint8_t C_CHERRY[8] = {
-  0b00100, 0b01110, 0b01110, 0b11111,
-  0b11111, 0b11111, 0b00100, 0b01010
-};
-static const uint8_t C_SEVEN[8] = {
-  0b11111, 0b00010, 0b00100, 0b01000,
-  0b10000, 0b10000, 0b10000, 0b11111
-};
-static const uint8_t C_BAR[8] = {
-  0b11111, 0b10001, 0b10001, 0b11111,
+// Roulette wheel segments (6 phases for scroll animation)
+static const uint8_t C_WHEEL0[8] = {
+  0b11111, 0b10001, 0b10001, 0b10001,
   0b10001, 0b10001, 0b10001, 0b11111
 };
-static const uint8_t C_BELL[8] = {
-  0b01110, 0b11111, 0b11111, 0b11111,
-  0b01110, 0b01110, 0b00100, 0b01110
+static const uint8_t C_WHEEL1[8] = {
+  0b01111, 0b11000, 0b11000, 0b11000,
+  0b11000, 0b11000, 0b11000, 0b01111
 };
-static const uint8_t C_DIAMOND[8] = {
-  0b00100, 0b01110, 0b11111, 0b11111,
+static const uint8_t C_WHEEL2[8] = {
+  0b00111, 0b11100, 0b11100, 0b11100,
+  0b11100, 0b11100, 0b11100, 0b00111
+};
+static const uint8_t C_WHEEL3[8] = {
+  0b10011, 0b01110, 0b01110, 0b01110,
+  0b01110, 0b01110, 0b01110, 0b10011
+};
+static const uint8_t C_WHEEL4[8] = {
+  0b11001, 0b00111, 0b00111, 0b00111,
+  0b00111, 0b00111, 0b00111, 0b11001
+};
+static const uint8_t C_WHEEL5[8] = {
+  0b11100, 0b00011, 0b00011, 0b00011,
+  0b00011, 0b00011, 0b00011, 0b11100
+};
+static const uint8_t C_BALL[8] = {
+  0b00000, 0b00100, 0b01110, 0b11111,
   0b11111, 0b01110, 0b00100, 0b00000
 };
-static const uint8_t C_HEART[8] = {
-  0b01010, 0b11111, 0b11111, 0b01110,
-  0b01110, 0b00100, 0b00000, 0b00000
-};
-static const uint8_t C_STAR[8] = {
-  0b00100, 0b01110, 0b11111, 0b11111,
-  0b00100, 0b01110, 0b10101, 0b00000
+static const uint8_t C_RESULT[8] = {
+  0b01110, 0b10001, 0b10001, 0b11111,
+  0b11011, 0b11011, 0b10001, 0b01110
 };
 #endif
 
@@ -63,11 +68,11 @@ void DisplayManager::begin() {
   lcd.createChar(0, C_SHIELD);
   lcd.createChar(1, C_THREAT);
   lcd.createChar(2, C_RADAR);
-  lcd.createChar(3, C_CHERRY);
-  lcd.createChar(4, C_SEVEN);
-  lcd.createChar(5, C_BAR);
-  lcd.createChar(6, C_BELL);
-  lcd.createChar(7, C_DIAMOND);
+  lcd.createChar(3, C_WHEEL0);
+  lcd.createChar(4, C_WHEEL1);
+  lcd.createChar(5, C_WHEEL2);
+  lcd.createChar(6, C_WHEEL3);
+  lcd.createChar(7, C_WHEEL4);
 #endif
 
   _mode = DISP_RADAR;
@@ -212,82 +217,87 @@ void DisplayManager::drawStatsLCD() {
   lcdPrint(line1, line2);
 }
 
-// ── CASINO SLOT MACHINE ──
-static const uint8_t SYM_COUNT = 5;
-static const char* SYM_NAMES[SYM_COUNT] = {
-  "\x03", "\x04", "\x05", "\x06", "\x07"
+// ── ROULETTE WHEEL ──
+static const uint8_t WHEEL_CHARS[6] = {3, 4, 5, 6, 7, 5}; // custom char indices
+static const int ROULETTE_NUMBERS[] = {
+  0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30,
+  8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7,
+  28, 12, 35, 3, 26
 };
+static int _rouletteResult = -1;
+static int _currentNumber = 0;
+static uint32_t _animTick = 0;
+static uint8_t _scrollPos = 0;
 
 void DisplayManager::drawCasinoLCD(uint32_t now) {
   char line1[17], line2[17];
 
   if (_spinPhase == 0) {
-    // Start spinning
     _spinStart = now;
     _spinPhase = 1;
-    _reel[0] = 0; _reel[1] = 0; _reel[2] = 0;
-    lcdForce("  CASINO MODE   ", "   PRESS SPIN!  ");
+    _scrollPos = 0;
+    _currentNumber = 0;
+    _rouletteResult = -1;
+    _animTick = 0;
+    lcdForce(" ROULETTE v1   ", "  LETS SPIN!   ");
     return;
   }
 
   if (_spinPhase == 1) {
-    // All reels spinning
-    if (now - _lastSpinTick > 80) {
-      _lastSpinTick = now;
-      _reel[0] = (_reel[0] + 1) % SYM_COUNT;
-      _reel[1] = (_reel[1] + 1) % SYM_COUNT;
-      _reel[2] = (_reel[2] + 1) % SYM_COUNT;
+    // Wheel spinning fast - scroll chars + numbers cycling
+    if (now - _animTick > 40) {
+      _animTick = now;
+      _scrollPos = (_scrollPos + 1) % 16;
+      _currentNumber = (_currentNumber + 1) % 37;
     }
-    line1[0] = 0; line1[1] = 0;
-    line1[2] = ' ';
-    line1[3] = SYM_NAMES[_reel[0]][0];
-    line1[4] = ' ';
-    line1[5] = ' ';
-    line1[6] = SYM_NAMES[_reel[1]][0];
-    line1[7] = ' ';
-    line1[8] = ' ';
-    line1[9] = SYM_NAMES[_reel[2]][0];
-    line1[10] = 0;
-    line1[11] = 0;
-    line1[12] = 0;
-    line1[13] = 0;
-    line1[14] = 0;
-    line1[15] = 0;
-    snprintf(line2, 17, " SPINNING...   ");
 
-    if (now - _spinStart > 2000) {
+    // Build wheel line: 16 chars scrolling left
+    for (int i = 0; i < 16; i++) {
+      int idx = (_scrollPos + i) % 6;
+      line1[i] = WHEEL_CHARS[idx];
+    }
+
+    char numBuf[6];
+    snprintf(numBuf, 6, "%02d", _currentNumber);
+    snprintf(line2, 17, "%s -> %s     ",
+      numBuf,
+      (_currentNumber == 0) ? "00" :
+      (_currentNumber % 2 == 0) ? "RED" : "BLK");
+
+    if (now - _spinStart > 3000) {
       _spinPhase = 2;
       _spinStart = now;
+      _rouletteResult = esp_random() % 37;
     }
     lcdForce(line1, line2);
     return;
   }
 
   if (_spinPhase == 2) {
-    // Reel 1 stopping
-    if (now - _lastSpinTick > 80) {
-      _lastSpinTick = now;
-      _reel[1] = (_reel[1] + 1) % SYM_COUNT;
-      _reel[2] = (_reel[2] + 1) % SYM_COUNT;
-    }
-    line1[0] = 0; line1[1] = 0;
-    line1[2] = ' ';
-    line1[3] = SYM_NAMES[_reel[0]][0];
-    line1[4] = ' ';
-    line1[5] = ' ';
-    line1[6] = SYM_NAMES[_reel[1]][0];
-    line1[7] = ' ';
-    line1[8] = ' ';
-    line1[9] = SYM_NAMES[_reel[2]][0];
-    line1[10] = 0;
-    line1[11] = 0;
-    line1[12] = 0;
-    line1[13] = 0;
-    line1[14] = 0;
-    line1[15] = 0;
-    snprintf(line2, 17, " \x04\x04\x04  DING!  ");
+    // Slow down - wheel decelerating, numbers slow down
+    uint32_t elapsed = now - _spinStart;
+    int delay = 40 + (elapsed / 2000) * 20; // slower over time
+    if (delay > 200) delay = 200;
 
-    if (now - _spinStart > 1200) {
+    if (now - _animTick > (uint32_t)delay) {
+      _animTick = now;
+      _scrollPos = (_scrollPos + 1) % 16;
+      _currentNumber = (_currentNumber + 1) % 37;
+    }
+
+    for (int i = 0; i < 16; i++) {
+      int idx = (_scrollPos + i) % 6;
+      line1[i] = WHEEL_CHARS[idx];
+    }
+
+    char numBuf[6];
+    snprintf(numBuf, 6, "%02d", _currentNumber);
+    snprintf(line2, 17, "%s -> %s   ",
+      numBuf,
+      (_currentNumber == 0) ? "00" :
+      (_currentNumber % 2 == 0) ? "RED" : "BLK");
+
+    if (elapsed > 4000) {
       _spinPhase = 3;
       _spinStart = now;
     }
@@ -296,65 +306,22 @@ void DisplayManager::drawCasinoLCD(uint32_t now) {
   }
 
   if (_spinPhase == 3) {
-    // Reel 2 stopping
-    if (now - _lastSpinTick > 80) {
-      _lastSpinTick = now;
-      _reel[2] = (_reel[2] + 1) % SYM_COUNT;
-    }
-    line1[0] = 0; line1[1] = 0;
-    line1[2] = ' ';
-    line1[3] = SYM_NAMES[_reel[0]][0];
-    line1[4] = ' ';
-    line1[5] = ' ';
-    line1[6] = SYM_NAMES[_reel[1]][0];
-    line1[7] = ' ';
-    line1[8] = ' ';
-    line1[9] = SYM_NAMES[_reel[2]][0];
-    line1[10] = 0;
-    line1[11] = 0;
-    line1[12] = 0;
-    line1[13] = 0;
-    line1[14] = 0;
-    line1[15] = 0;
-    snprintf(line2, 17, "  DING! DING!  ");
+    // Stopped - show result
+    int r = _rouletteResult;
+    const char* color = (r == 0) ? "GREEN" : (r % 2 == 0) ? " RED " : "BLACK";
 
-    if (now - _spinStart > 1200) {
-      _spinPhase = 4;
-      _spinStart = now;
+    // Wheel stopped: use RESULT char
+    for (int i = 0; i < 16; i++) {
+      line1[i] = (i % 6 < 5) ? 3 + (i % 6) : 4;
     }
-    lcdForce(line1, line2);
-    return;
-  }
+    line1[5] = 7; // ball indicator
+    line1[6] = 7;
 
-  if (_spinPhase == 4) {
-    // All stopped - show result
-    line1[0] = 0; line1[1] = 0;
-    line1[2] = ' ';
-    line1[3] = SYM_NAMES[_reel[0]][0];
-    line1[4] = ' ';
-    line1[5] = ' ';
-    line1[6] = SYM_NAMES[_reel[1]][0];
-    line1[7] = ' ';
-    line1[8] = ' ';
-    line1[9] = SYM_NAMES[_reel[2]][0];
-    line1[10] = 0;
-    line1[11] = 0;
-    line1[12] = 0;
-    line1[13] = 0;
-    line1[14] = 0;
-    line1[15] = 0;
-
-    if (_reel[0] == _reel[1] && _reel[1] == _reel[2]) {
-      snprintf(line2, 17, " JACKPOT! \x03\x04\x05 ");
-    } else if (_reel[0] == _reel[1] || _reel[1] == _reel[2]) {
-      snprintf(line2, 17, "  WINNER!     ");
-    } else {
-      snprintf(line2, 17, "  TRY AGAIN   ");
-    }
+    snprintf(line2, 17, "%c %d %s       ", (char)7, r, color);
     lcdForce(line1, line2);
 
-    if (now - _spinStart > 3000) {
-      _spinPhase = 0; // restart
+    if (now - _spinStart > 4000) {
+      _spinPhase = 0;
     }
     return;
   }
@@ -368,9 +335,13 @@ void DisplayManager::triggerCasino() {
 void DisplayManager::showSplash() {
   lcd.clear();
   lcd.setCursor(0, 0);
-  lcd.print("\x05\x04\x03 BOUCLIER \x03\x04\x05");
+  lcd.write(3); lcd.write(4); lcd.write(5);
+  lcd.print(" BOUCLIER ");
+  lcd.write(6); lcd.write(7); lcd.write(5);
   lcd.setCursor(0, 1);
-  lcd.print(" \x06 WROVER-B \x06 ");
+  lcd.write(7);
+  lcd.print(" WROVER-B ");
+  lcd.write(7);
   delay(2000);
 }
 
